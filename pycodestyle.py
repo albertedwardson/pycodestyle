@@ -2571,11 +2571,13 @@ class StyleGuide:
         arglist = None if parse_argv else options_dict.get('paths', None)
         verbose = options_dict.get('verbose', None)
         options, self.paths = process_options(
-            arglist, parse_argv, config_file, parser, verbose)
+            arglist, parse_argv, config_file,  # type: ignore[arg-type]
+            parser, verbose,  # type: ignore[arg-type]
+        )
         if options_dict:
             options.__dict__.update(options_dict)
             if 'paths' in options_dict:
-                self.paths = options_dict['paths']
+                self.paths = options_dict['paths']  # type: ignore[assignment]
 
         self.runner = self.input_file
         self.options = options
@@ -2710,11 +2712,13 @@ class StyleGuide:
         return sorted(checks)
 
 
-def get_parser(prog='pycodestyle', version=__version__):
+def get_parser(
+    prog: str = 'pycodestyle', version: str = __version__
+) -> OptionParser:
     """Create the parser for the program."""
     parser = OptionParser(prog=prog, version=version,
                           usage="%prog [options] input ...")
-    parser.config_options = [
+    parser.config_options = [  # type: ignore[attr-defined]
         'exclude', 'filename', 'select', 'ignore', 'max-line-length',
         'max-doc-length', 'indent-size', 'hang-closing', 'count', 'format',
         'quiet', 'show-pep8', 'show-source', 'statistics', 'verbose']
@@ -2775,7 +2779,10 @@ def get_parser(prog='pycodestyle', version=__version__):
     return parser
 
 
-def read_config(options, args, arglist, parser):
+def read_config(
+    options: Values, args: list[str], arglist: list[str] | None,
+    parser: OptionParser,
+) -> Values:
     """Read and parse configurations.
 
     If a config file is specified on the command line with the
@@ -2797,7 +2804,11 @@ def read_config(options, args, arglist, parser):
             print('user configuration: %s' % USER_CONFIG)
         config.read(USER_CONFIG)
 
-    parent = tail = args and os.path.abspath(os.path.commonpath(args))
+    # With no arguments the empty list skips the loop entirely.
+    parent: str
+    parent = tail = args and os.path.abspath(  # type: ignore[assignment]
+        os.path.commonpath(args),
+    )
     while tail:
         if config.read(os.path.join(parent, fn) for fn in PROJECT_CONFIG):
             local_dir = parent
@@ -2812,7 +2823,7 @@ def read_config(options, args, arglist, parser):
         config.read(cli_conf)
 
     pycodestyle_section = None
-    if config.has_section(parser.prog):
+    if config.has_section(parser.prog):  # type: ignore[arg-type]
         pycodestyle_section = parser.prog
     elif config.has_section('pep8'):
         pycodestyle_section = 'pep8'  # Deprecated
@@ -2826,7 +2837,9 @@ def read_config(options, args, arglist, parser):
 
         # Second, parse the configuration
         for opt in config.options(pycodestyle_section):
-            if opt.replace('_', '-') not in parser.config_options:
+            if opt.replace('_', '-') not in (
+                parser.config_options  # type: ignore[attr-defined]
+            ):
                 print("  unknown option '%s' ignored" % opt)
                 continue
             if options.verbose > 1:
@@ -2834,6 +2847,7 @@ def read_config(options, args, arglist, parser):
                                          config.get(pycodestyle_section, opt)))
             normalized_opt = opt.replace('-', '_')
             opt_type = option_list[normalized_opt]
+            value: int | bool | str | list[str]
             if opt_type in ('int', 'count'):
                 value = config.getint(pycodestyle_section, opt)
             elif opt_type in ('store_true', 'store_false'):
@@ -2849,8 +2863,13 @@ def read_config(options, args, arglist, parser):
     return options
 
 
-def process_options(arglist=None, parse_argv=False, config_file=None,
-                    parser=None, verbose=None):
+def process_options(
+    arglist: list[str] | None = None,
+    parse_argv: bool = False,
+    config_file: str | bool | None = None,
+    parser: OptionParser | None = None,
+    verbose: int | None = None,
+) -> tuple[Values, list[str]]:
     """Process options passed either via arglist or command line args.
 
     Passing in the ``config_file`` parameter allows other tools, such as
@@ -2863,7 +2882,9 @@ def process_options(arglist=None, parse_argv=False, config_file=None,
             "The project options are read from the [%s] section of the "
             "tox.ini file or the setup.cfg file located in any parent folder "
             "of the path(s) being processed.  Allowed options are: %s." %
-            (parser.prog, ', '.join(parser.config_options))))
+            (parser.prog, ', '.join(
+                parser.config_options,  # type: ignore[attr-defined]
+            ))))
         group.add_option('--config', metavar='path', default=config_file,
                          help="user config file location")
     # Don't read the command line if the module is used as a library.
@@ -2901,7 +2922,9 @@ def process_options(arglist=None, parse_argv=False, config_file=None,
     return options, args
 
 
-def _parse_multi_options(options, split_token=','):
+def _parse_multi_options(
+    options: str | None, split_token: str = ',',
+) -> list[str] | str | None:
     r"""Split and strip and discard empties.
 
     Turns the following:
@@ -2917,7 +2940,7 @@ def _parse_multi_options(options, split_token=','):
         return options
 
 
-def _main():
+def _main() -> None:
     """Parse options and run checks on Python source."""
     import signal
 
