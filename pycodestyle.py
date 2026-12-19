@@ -1254,7 +1254,7 @@ def whitespace_before_comment(
 
 
 @register_check
-def imports_on_separate_lines(logical_line):
+def imports_on_separate_lines(logical_line: str) -> LogicalCheckResult:
     r"""Place imports on separate lines.
 
     Okay: import os\nimport sys
@@ -1276,7 +1276,7 @@ def imports_on_separate_lines(logical_line):
 _STRING_PREFIXES = frozenset(('u', 'U', 'b', 'B', 'r', 'R'))
 
 
-def _is_string_literal(line):
+def _is_string_literal(line: str) -> bool:
     if line:
         first_char = line[0]
         if first_char in _STRING_PREFIXES:
@@ -1291,7 +1291,11 @@ _ALLOWED_KEYWORDS_IN_IMPORTS = (
 
 @register_check
 def module_imports_on_top_of_file(
-        logical_line, indent_level, checker_state, noqa):
+    logical_line: str,
+    indent_level: int,
+    checker_state: dict[str, bool],
+    noqa: NoqaValue,
+) -> LogicalCheckResult:
     r"""Place imports at the top of the file.
 
     Always put imports at the top of the file, just after any module
@@ -1339,7 +1343,7 @@ def module_imports_on_top_of_file(
 
 
 @register_check
-def compound_statements(logical_line):
+def compound_statements(logical_line: str) -> LogicalCheckResult:
     r"""Compound statements (on the same line) are generally
     discouraged.
 
@@ -1404,7 +1408,9 @@ def compound_statements(logical_line):
 
 
 @register_check
-def explicit_line_join(logical_line, tokens):
+def explicit_line_join(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Avoid explicit line join between brackets.
 
     The preferred way of wrapping long lines is by using Python's
