@@ -62,6 +62,7 @@ import warnings
 from collections.abc import Callable
 from collections.abc import Hashable
 from collections.abc import Iterable
+from collections.abc import Sequence
 from fnmatch import fnmatch
 from functools import lru_cache
 from itertools import pairwise
@@ -241,7 +242,9 @@ PhysicalCheck: TypeAlias = (  # type: ignore[explicit-any]
 
 
 @register_check
-def tabs_or_spaces(physical_line, indent_char):
+def tabs_or_spaces(
+    physical_line: str, indent_char: str | None,
+) -> PhysicalCheckResult:
     r"""Never mix tabs and spaces.
 
     The most popular way of indenting Python is with spaces only.  The
@@ -254,26 +257,34 @@ def tabs_or_spaces(physical_line, indent_char):
 
     Okay: if a == 0:\n    a = 1\n    b = 1
     """
-    indent = INDENT_REGEX.match(physical_line).group(1)
+    indent = INDENT_REGEX.match(  # type: ignore[union-attr]
+        physical_line,
+    ).group(1)
     for offset, char in enumerate(indent):
         if char != indent_char:
             return offset, "E101 indentation contains mixed spaces and tabs"
 
+    return None
+
 
 @register_check
-def tabs_obsolete(physical_line):
+def tabs_obsolete(physical_line: str) -> PhysicalCheckResult:
     r"""On new projects, spaces-only are strongly recommended over tabs.
 
     Okay: if True:\n    return
     W191: if True:\n\treturn
     """
-    indent = INDENT_REGEX.match(physical_line).group(1)
+    indent = INDENT_REGEX.match(  # type: ignore[union-attr]
+        physical_line,
+    ).group(1)
     if '\t' in indent:
         return indent.index('\t'), "W191 indentation contains tabs"
 
+    return None
+
 
 @register_check
-def trailing_whitespace(physical_line):
+def trailing_whitespace(physical_line: str) -> PhysicalCheckResult:
     r"""Trailing whitespace is superfluous.
 
     The warning returned varies on whether the line itself is blank,
@@ -294,10 +305,16 @@ def trailing_whitespace(physical_line):
             return len(stripped), "W291 trailing whitespace"
         else:
             return 0, "W293 blank line contains whitespace"
+    return None
 
 
 @register_check
-def trailing_blank_lines(physical_line, lines, line_number, total_lines):
+def trailing_blank_lines(
+    physical_line: str,
+    lines: Sequence[str],
+    line_number: int,
+    total_lines: int,
+) -> PhysicalCheckResult:
     r"""Trailing blank lines are superfluous.
 
     Okay: spam(1)
@@ -311,11 +328,17 @@ def trailing_blank_lines(physical_line, lines, line_number, total_lines):
             return 0, "W391 blank line at end of file"
         if stripped_last_line == physical_line:
             return len(lines[-1]), "W292 no newline at end of file"
+    return None
 
 
 @register_check
-def maximum_line_length(physical_line, max_line_length, multiline,
-                        line_number, noqa):
+def maximum_line_length(
+    physical_line: str,
+    max_line_length: int,
+    multiline: bool,
+    line_number: int,
+    noqa: NoqaValue,
+) -> PhysicalCheckResult:
     r"""Limit all lines to a maximum of 79 characters.
 
     There are still many devices around that are limited to 80 character
@@ -332,7 +355,7 @@ def maximum_line_length(physical_line, max_line_length, multiline,
     if length > max_line_length and not noqa:
         # Special case: ignore long shebang lines.
         if line_number == 1 and line.startswith('#!'):
-            return
+            return None
         # Special case for long URLs in multi-line docstrings or
         # comments, but still report the error when the 72 first chars
         # are whitespaces.
@@ -340,10 +363,11 @@ def maximum_line_length(physical_line, max_line_length, multiline,
         if ((len(chunks) == 1 and multiline) or
             (len(chunks) == 2 and chunks[0] == '#')) and \
                 len(line) - len(chunks[-1]) < max_line_length - 7:
-            return
+            return None
         if length > max_line_length:
             return (max_line_length, "E501 line too long "
                     "(%d > %d characters)" % (length, max_line_length))
+    return None
 
 
 ########################################################################
