@@ -46,6 +46,8 @@ W warnings
 700 statements
 900 syntax error
 """
+from __future__ import annotations
+
 import bisect
 import configparser
 import inspect
@@ -57,15 +59,26 @@ import sys
 import time
 import tokenize
 import warnings
+from collections.abc import Callable
+from collections.abc import Hashable
+from collections.abc import Iterable
 from fnmatch import fnmatch
 from functools import lru_cache
 from itertools import pairwise
 from optparse import OptionParser
+from typing import Any
+from typing import Protocol
+from typing import TypeAlias
+from typing import TypeVar
+
+# Check plugins can store arbitrary values.
+CheckerState: TypeAlias = dict[Hashable, Any]  # type: ignore[explicit-any]
 
 __version__ = '2.15.0'
 
 DEFAULT_EXCLUDE = '.svn,CVS,.bzr,.hg,.git,__pycache__,.tox'
 DEFAULT_IGNORE = 'E121,E123,E126,E226,E24,E704,W503,W504'
+USER_CONFIG: str | None
 try:
     if sys.platform == 'win32':  # pragma: win32 cover
         USER_CONFIG = os.path.expanduser(r'~\.pycodestyle')
@@ -95,7 +108,9 @@ REPORT_FORMAT = {
 
 PyCF_ONLY_AST = 1024
 SINGLETONS = frozenset(['False', 'None', 'True'])
-KEYWORDS = frozenset(keyword.kwlist + ['print']) - SINGLETONS
+KEYWORDS = frozenset(
+    keyword.kwlist + ['print'],  # type: ignore[operator]
+) - SINGLETONS
 UNARY_OPERATORS = frozenset(['>>', '**', '*', '+', '-'])
 ARITHMETIC_OP = frozenset(['**', '*', '/', '//', '+', '-', '@'])
 WS_OPTIONAL_OPERATORS = ARITHMETIC_OP.union(['^', '&', '|', '<<', '>>', '%'])
@@ -159,19 +174,43 @@ if sys.version_info >= (3, 14):  # pragma: >=3.14 cover
 else:  # pragma: <3.14 cover
     TSTRING_START = TSTRING_MIDDLE = TSTRING_END = -1
 
-_checks = {'physical_line': {}, 'logical_line': {}, 'tree': {}}
+# Plugins accept different arguments depending on the check.
+CheckFunction: TypeAlias = Callable[..., object]  # type: ignore[explicit-any]
+CheckEntry: TypeAlias = tuple[list[str], list[str] | None]
+_checks: dict[str, dict[CheckFunction, CheckEntry]] = {
+    'physical_line': {}, 'logical_line': {}, 'tree': {},
+}
 
 
-def _get_parameters(function):
-    return [parameter.name
-            for parameter
-            in inspect.signature(function).parameters.values()
-            if parameter.kind == parameter.POSITIONAL_OR_KEYWORD]
+class AstCheck(Protocol):
+    def run(self) -> Iterable[tuple[int, int, str, object]]:
+        ...
 
 
-def register_check(check, codes=None):
+AstCheckFactory: TypeAlias = (  # type: ignore[explicit-any]
+    Callable[..., AstCheck]
+)
+
+
+def _get_parameters(function: CheckFunction) -> list[str]:
+    return [
+        parameter.name
+        for parameter
+        in inspect.signature(function).parameters.values()
+        if parameter.kind == parameter.POSITIONAL_OR_KEYWORD
+    ]
+
+
+Check = TypeVar('Check', bound=CheckFunction)
+CheckReturn = TypeVar('CheckReturn')
+
+
+def register_check(check: Check, codes: list[str] | None = None) -> Check:
     """Register a new check object."""
-    def _add_check(check, kind, codes, args):
+    def _add_check(
+        check: CheckFunction, kind: str, codes: list[str] | None,
+        args: list[str] | None,
+    ) -> None:
         if check in _checks[kind]:
             _checks[kind][check][0].extend(codes or [])
         else:
@@ -191,6 +230,15 @@ def register_check(check, codes=None):
 ########################################################################
 # Plugins (check functions) for physical lines
 ########################################################################
+
+Diagnostic: TypeAlias = tuple[int | tuple[int, int], str]
+# Checks receive a raw match or a falsey value when none is found.
+NoqaValue: TypeAlias = bool | str | list[str] | re.Match[str] | None
+PhysicalCheckResult: TypeAlias = tuple[int, str] | None
+PhysicalCheck: TypeAlias = (  # type: ignore[explicit-any]
+    Callable[..., PhysicalCheckResult]
+)
+
 
 @register_check
 def tabs_or_spaces(physical_line, indent_char):
@@ -301,6 +349,11 @@ def maximum_line_length(physical_line, max_line_length, multiline,
 ########################################################################
 # Plugins (check functions) for logical lines
 ########################################################################
+
+LogicalCheckResult: TypeAlias = Iterable[Diagnostic]
+LogicalCheck: TypeAlias = (  # type: ignore[explicit-any]
+    Callable[..., LogicalCheckResult | None]
+)
 
 
 def _is_one_liner(logical_line, indent_level, lines, line_number):
@@ -1340,6 +1393,11 @@ def _is_binary_operator(token_type, text):
     ) and (
         text not in _SYMBOLIC_OPS
     )
+
+
+BinOpsBreaksContext: TypeAlias = Iterable[
+    tuple[int, str, int | None, str | None, bool, bool, tuple[int, int]]
+]
 
 
 def _break_around_binary_operators(tokens):
