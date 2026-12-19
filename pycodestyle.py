@@ -63,6 +63,7 @@ from collections.abc import Callable
 from collections.abc import Hashable
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from collections.abc import Sequence
 from fnmatch import fnmatch
 from functools import lru_cache
@@ -72,6 +73,7 @@ from optparse import Values
 from os import PathLike
 from tokenize import TokenInfo
 from typing import Any
+from typing import overload
 from typing import Protocol
 from typing import TypeAlias
 from typing import TypeVar
@@ -2547,12 +2549,20 @@ class DiffReport(StandardReport):
         return super().error(line_number, offset, text, check)
 
 
+_Report = TypeVar('_Report', bound=BaseReport)
+
+
 class StyleGuide:
     """Initialize a PEP-8 instance with few options."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(
+        self, *args: Mapping[str, object] | Iterable[tuple[str, object]],
+        **kwargs: object,
+    ) -> None:
         # build options from the command line
-        self.checker_class = kwargs.pop('checker_class', Checker)
+        self.checker_class: type[Checker] = (
+            kwargs.pop('checker_class', Checker)  # type: ignore[assignment]
+        )
         parse_argv = kwargs.pop('parse_argv', False)
         config_file = kwargs.pop('config_file', False)
         parser = kwargs.pop('parser', None)
@@ -2587,16 +2597,26 @@ class StyleGuide:
         options.ast_checks = self.get_checks('tree')
         self.init_report()
 
-    def init_report(self, reporter=None):
+    @overload
+    def init_report(self, reporter: Callable[[Values], _Report]) -> _Report:
+        ...
+
+    @overload
+    def init_report(self, reporter: None = None) -> BaseReport:
+        ...
+
+    def init_report(
+        self, reporter: Callable[[Values], BaseReport] | None = None,
+    ) -> BaseReport:
         """Initialize the report instance."""
         self.options.report = (reporter or self.options.reporter)(self.options)
-        return self.options.report
+        return self.options.report  # type: ignore[no-any-return]
 
-    def check_files(self, paths=None):
+    def check_files(self, paths: Sequence[str] | None = None) -> BaseReport:
         """Run all checks on the paths."""
         if paths is None:
             paths = self.paths
-        report = self.options.report
+        report: BaseReport = self.options.report
         runner = self.runner
         report.start()
         try:
@@ -2610,7 +2630,10 @@ class StyleGuide:
         report.stop()
         return report
 
-    def input_file(self, filename, lines=None, expected=None, line_offset=0):
+    def input_file(
+        self, filename: str, lines: list[str] | None = None,
+        expected: Sequence[str] | None = None, line_offset: int = 0,
+    ) -> int:
         """Run all checks on a Python source file."""
         if self.options.verbose:
             print('checking %s' % filename)
@@ -2618,7 +2641,7 @@ class StyleGuide:
             filename, lines=lines, options=self.options)
         return fchecker.check_all(expected=expected, line_offset=line_offset)
 
-    def input_dir(self, dirname):
+    def input_dir(self, dirname: str) -> int | None:
         """Check all files in this directory and all subdirectories."""
         dirname = dirname.rstrip('/')
         if self.excluded(dirname):
@@ -2641,8 +2664,9 @@ class StyleGuide:
                     not self.excluded(filename, root)
                 ):
                     runner(os.path.join(root, filename))
+        return None
 
-    def excluded(self, filename, parent=None):
+    def excluded(self, filename: str, parent: str | None = None) -> bool:
         """Check if the file should be excluded.
 
         Check if 'options.exclude' contains a pattern matching filename.
@@ -2657,7 +2681,7 @@ class StyleGuide:
         filename = os.path.abspath(filename)
         return filename_match(filename, self.options.exclude)
 
-    def ignore_code(self, code):
+    def ignore_code(self, code: str) -> bool:
         """Check if the error code should be ignored.
 
         If 'options.select' contains a prefix of the error code,
@@ -2670,7 +2694,9 @@ class StyleGuide:
         return (code.startswith(self.options.ignore) and
                 not code.startswith(self.options.select))
 
-    def get_checks(self, argument_name):
+    def get_checks(
+        self, argument_name: str,
+    ) -> list[tuple[str, CheckFunction, list[str] | None]]:
         """Get all the checks for this category.
 
         Find all globally visible functions where the first argument
