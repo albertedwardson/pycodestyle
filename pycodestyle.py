@@ -1571,7 +1571,9 @@ def break_after_binary_operator(
 
 
 @register_check
-def comparison_to_singleton(logical_line, noqa):
+def comparison_to_singleton(
+    logical_line: str, noqa: NoqaValue
+) -> LogicalCheckResult:
     r"""Comparison to singletons should use "is" or "is not".
 
     Comparisons to singletons like None should always be done
@@ -1608,7 +1610,7 @@ def comparison_to_singleton(logical_line, noqa):
 
 
 @register_check
-def comparison_negative(logical_line):
+def comparison_negative(logical_line: str) -> LogicalCheckResult:
     r"""Negative comparison should be done using "not in" and "is not".
 
     Okay: if x not in y:\n    pass
@@ -1630,7 +1632,7 @@ def comparison_negative(logical_line):
 
 
 @register_check
-def comparison_type(logical_line, noqa):
+def comparison_type(logical_line: str, noqa: NoqaValue) -> LogicalCheckResult:
     r"""Object type comparisons should `is` / `is not` / `isinstance()`.
 
     Do not compare types directly.
@@ -1652,7 +1654,7 @@ def comparison_type(logical_line, noqa):
 
 
 @register_check
-def bare_except(logical_line, noqa):
+def bare_except(logical_line: str, noqa: NoqaValue) -> LogicalCheckResult:
     r"""When catching exceptions, mention specific exceptions when
     possible.
 
@@ -1669,7 +1671,9 @@ def bare_except(logical_line, noqa):
 
 
 @register_check
-def ambiguous_identifier(logical_line, tokens):
+def ambiguous_identifier(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Never use the characters 'l', 'O', or 'I' as variable names.
 
     In some fonts, these characters are indistinguishable from the
@@ -1763,7 +1767,8 @@ def ambiguous_identifier(logical_line, tokens):
             if text in idents_to_avoid:
                 yield start, "E743 ambiguous function definition '%s'" % text
         if ident:
-            yield pos, "E741 ambiguous variable name '%s'" % ident
+            yield (pos,  # type: ignore[misc]
+                   "E741 ambiguous variable name '%s'" % ident)
         prev_text = text
         prev_start = start
 
