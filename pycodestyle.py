@@ -62,6 +62,7 @@ import warnings
 from collections.abc import Callable
 from collections.abc import Hashable
 from collections.abc import Iterable
+from collections.abc import Iterator
 from collections.abc import Sequence
 from fnmatch import fnmatch
 from functools import lru_cache
@@ -2045,16 +2046,30 @@ def _is_eol_token(token: TokenInfo) -> bool:
 class Checker:
     """Load a Python source file, tokenize it, check coding style."""
 
-    def __init__(self, filename=None, lines=None,
-                 options=None, report=None, **kwargs):
+    indent_char: str | None
+    tokens: list[TokenInfo]
+    blank_before: int
+    blank_lines: int
+
+    def __init__(
+        self, filename: str | None = None, lines: list[str] | None = None,
+        options: Values | None = None, report: BaseReport | None = None,
+        **kwargs: object,
+    ) -> None:
         if options is None:
             options = StyleGuide(kwargs).options
         else:
             assert not kwargs
         self._io_error = None
-        self._physical_checks = options.physical_checks
-        self._logical_checks = options.logical_checks
-        self._ast_checks = options.ast_checks
+        self._physical_checks: list[
+            tuple[str, PhysicalCheck, list[str]]
+        ] = options.physical_checks
+        self._logical_checks: list[
+            tuple[str, LogicalCheck, list[str]]
+        ] = options.logical_checks
+        self._ast_checks: list[
+            tuple[str, AstCheckFactory, list[str] | None]
+        ] = options.ast_checks
         self.max_line_length = options.max_line_length
         self.max_doc_length = options.max_doc_length
         self.indent_size = options.indent_size
@@ -2063,9 +2078,10 @@ class Checker:
         self.hang_closing = options.hang_closing
         self.indent_size = options.indent_size
         self.verbose = options.verbose
-        self.filename = filename
+        # A missing filename is replaced with stdin below.
+        self.filename: str = filename  # type: ignore[assignment]
         # Dictionary where a checker can store its custom state.
-        self._checker_states = {}
+        self._checker_states: dict[str, CheckerState] = {}
         if filename is None:
             self.filename = 'stdin'
             self.lines = lines or []
@@ -2076,7 +2092,8 @@ class Checker:
             try:
                 self.lines = readlines(filename)
             except OSError:
-                (exc_type, exc) = sys.exc_info()[:2]
+                exc_type: type[BaseException]
+                exc_type, exc = sys.exc_info()[:2]  # type: ignore[assignment]
                 self._io_error = f'{exc_type.__name__}: {exc}'
                 self.lines = []
         else:
@@ -2088,13 +2105,15 @@ class Checker:
                     self.lines[0] = self.lines[0][1:]
                 elif self.lines[0][:3] == '\xef\xbb\xbf':
                     self.lines[0] = self.lines[0][3:]
-        self.report = report or options.report
+        self.report: BaseReport = report or options.report
         self.report_error = self.report.error
-        self.noqa = False
+        self.noqa: NoqaValue = False
 
-    def report_invalid_syntax(self):
+    def report_invalid_syntax(self) -> None:
         """Check if the syntax is valid."""
-        (exc_type, exc) = sys.exc_info()[:2]
+        exc_type: type[BaseException]
+        exc: BaseException
+        exc_type, exc = sys.exc_info()[:2]  # type: ignore[assignment]
         if len(exc.args) > 1:
             offset = exc.args[1]
             if len(offset) > 2:
@@ -2105,7 +2124,7 @@ class Checker:
                           f'E901 {exc_type.__name__}: {exc.args[0]}',
                           self.report_invalid_syntax)
 
-    def readline(self):
+    def readline(self) -> str:
         """Get the next line from the input buffer."""
         if self.line_number >= self.total_lines:
             return ''
@@ -2115,17 +2134,22 @@ class Checker:
             self.indent_char = line[0]
         return line
 
-    def run_check(self, check, argument_names):
+    def run_check(  # type: ignore[explicit-any]
+        self, check: Callable[..., CheckReturn],
+        argument_names: Sequence[str],
+    ) -> CheckReturn:
         """Run a check plugin."""
         arguments = [getattr(self, name) for name in argument_names]
         return check(*arguments)
 
-    def init_checker_state(self, name, argument_names):
+    def init_checker_state(
+        self, name: str, argument_names: Sequence[str],
+    ) -> None:
         """Prepare custom state for the specific checker plugin."""
         if 'checker_state' in argument_names:
             self.checker_state = self._checker_states.setdefault(name, {})
 
-    def check_physical(self, line):
+    def check_physical(self, line: str) -> None:
         """Run all physical checks on a raw input line."""
         self.physical_line = line
         for name, check, argument_names in self._physical_checks:
@@ -2137,7 +2161,7 @@ class Checker:
                 if text[:4] == 'E101':
                     self.indent_char = line[0]
 
-    def build_tokens_line(self):
+    def build_tokens_line(self) -> list[tuple[int, tuple[int, int]]] | None:
         """Build a logical line from tokens."""
         logical = []
         comments = []
@@ -2161,7 +2185,9 @@ class Checker:
             if prev_row:
                 (start_row, start_col) = start
                 if prev_row != start_row:    # different row
-                    prev_text = self.lines[prev_row - 1][prev_col - 1]
+                    prev_text = self.lines[prev_row - 1][
+                        prev_col - 1  # type: ignore[operator]
+                    ]
                     if prev_text == ',' or (prev_text not in '{[(' and
                                             text not in '}])'):
                         text = ' ' + text
@@ -2175,7 +2201,7 @@ class Checker:
         self.noqa = comments and noqa(''.join(comments))
         return mapping
 
-    def check_logical(self):
+    def check_logical(self) -> None:
         """Build a line from tokens and run all logical checks on it."""
         self.report.increment_logical_line()
         mapping = self.build_tokens_line()
@@ -2210,7 +2236,7 @@ class Checker:
         self.blank_lines = 0
         self.tokens = []
 
-    def check_ast(self):
+    def check_ast(self) -> None:
         """Build the file's AST and run all AST checks."""
         try:
             tree = compile(''.join(self.lines), '', 'exec', PyCF_ONLY_AST)
@@ -2222,7 +2248,7 @@ class Checker:
                 if not self.lines or not noqa(self.lines[lineno - 1]):
                     self.report_error(lineno, offset, text, check)
 
-    def generate_tokens(self):
+    def generate_tokens(self) -> Iterator[TokenInfo]:
         """Tokenize file, run physical line checks and yield tokens."""
         if self._io_error:
             self.report_error(1, 0, 'E902 %s' % self._io_error, readlines)
@@ -2239,7 +2265,9 @@ class Checker:
         except (SyntaxError, tokenize.TokenError):
             self.report_invalid_syntax()
 
-    def maybe_check_physical(self, token, prev_physical):
+    def maybe_check_physical(
+        self, token: TokenInfo, prev_physical: str
+    ) -> None:
         """If appropriate for token, check current physical line(s)."""
         # Called after every token, but act only on end of line.
 
@@ -2293,7 +2321,9 @@ class Checker:
                 self.line_number += 1
             self.multiline = False
 
-    def check_all(self, expected=None, line_offset=0):
+    def check_all(
+        self, expected: Sequence[str] | None = None, line_offset: int = 0,
+    ) -> int:
         """Run all checks on the input file."""
         self.report.init_file(self.filename, self.lines, expected, line_offset)
         self.total_lines = len(self.lines)
