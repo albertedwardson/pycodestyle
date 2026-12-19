@@ -67,6 +67,7 @@ from fnmatch import fnmatch
 from functools import lru_cache
 from itertools import pairwise
 from optparse import OptionParser
+from optparse import Values
 from os import PathLike
 from tokenize import TokenInfo
 from typing import Any
@@ -2343,24 +2344,27 @@ class BaseReport:
 
     print_filename = False
 
-    def __init__(self, options):
-        self._benchmark_keys = options.benchmark_keys
-        self._ignore_code = options.ignore_code
+    def __init__(self, options: Values) -> None:
+        self._benchmark_keys: Sequence[str] = options.benchmark_keys
+        self._ignore_code: Callable[[str], bool] = options.ignore_code
         # Results
-        self.elapsed = 0
+        self.elapsed: float = 0
         self.total_errors = 0
         self.counters = dict.fromkeys(self._benchmark_keys, 0)
-        self.messages = {}
+        self.messages: dict[str, str] = {}
 
-    def start(self):
+    def start(self) -> None:
         """Start the timer."""
         self._start_time = time.time()
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the timer."""
         self.elapsed = time.time() - self._start_time
 
-    def init_file(self, filename, lines, expected, line_offset):
+    def init_file(
+        self, filename: str, lines: Sequence[str],
+        expected: Sequence[str] | None, line_offset: int,
+    ) -> None:
         """Signal a new file."""
         self.filename = filename
         self.lines = lines
@@ -2370,15 +2374,18 @@ class BaseReport:
         self.counters['files'] += 1
         self.counters['physical lines'] += len(lines)
 
-    def increment_logical_line(self):
+    def increment_logical_line(self) -> None:
         """Signal a new logical line."""
         self.counters['logical lines'] += 1
 
-    def error(self, line_number, offset, text, check):
+    def error(
+        self, line_number: int, offset: int, text: str,
+        check: object,
+    ) -> str | None:
         """Report an error, according to options."""
         code = text[:4]
         if self._ignore_code(code):
-            return
+            return None
         if code in self.counters:
             self.counters[code] += 1
         else:
@@ -2386,23 +2393,23 @@ class BaseReport:
             self.messages[code] = text[5:]
         # Don't care about expected errors or warnings
         if code in self.expected:
-            return
+            return None
         if self.print_filename and not self.file_errors:
             print(self.filename)
         self.file_errors += 1
         self.total_errors += 1
         return code
 
-    def get_file_results(self):
+    def get_file_results(self) -> int:
         """Return the count of errors and warnings for this file."""
         return self.file_errors
 
-    def get_count(self, prefix=''):
+    def get_count(self, prefix: str = '') -> int:
         """Return the total count of errors and warnings."""
         return sum(self.counters[key]
                    for key in self.messages if key.startswith(prefix))
 
-    def get_statistics(self, prefix=''):
+    def get_statistics(self, prefix: str = '') -> list[str]:
         """Get statistics for message codes that start with the prefix.
 
         prefix='' matches all errors and warnings
@@ -2413,12 +2420,12 @@ class BaseReport:
         return ['%-7s %s %s' % (self.counters[key], key, self.messages[key])
                 for key in sorted(self.messages) if key.startswith(prefix)]
 
-    def print_statistics(self, prefix=''):
+    def print_statistics(self, prefix: str = '') -> None:
         """Print overall statistics (number of errors and warnings)."""
         for line in self.get_statistics(prefix):
             print(line)
 
-    def print_benchmark(self):
+    def print_benchmark(self) -> None:
         """Print benchmark numbers."""
         print('{:<7.2f} {}'.format(self.elapsed, 'seconds elapsed'))
         if self.elapsed:
@@ -2437,7 +2444,7 @@ class FileReport(BaseReport):
 class StandardReport(BaseReport):
     """Collect and print the results of the checks."""
 
-    def __init__(self, options):
+    def __init__(self, options: Values) -> None:
         super().__init__(options)
         self._fmt = REPORT_FORMAT.get(options.format.lower(),
                                       options.format)
@@ -2445,13 +2452,19 @@ class StandardReport(BaseReport):
         self._show_source = options.show_source
         self._show_pep8 = options.show_pep8
 
-    def init_file(self, filename, lines, expected, line_offset):
+    def init_file(
+        self, filename: str, lines: Sequence[str],
+        expected: Sequence[str] | None, line_offset: int,
+    ) -> None:
         """Signal a new file."""
-        self._deferred_print = []
+        self._deferred_print: list[tuple[int, int, str, str, str | None]] = []
         return super().init_file(
             filename, lines, expected, line_offset)
 
-    def error(self, line_number, offset, text, check):
+    def error(
+        self, line_number: int, offset: int, text: str,
+        check: object,
+    ) -> str | None:
         """Report an error, according to options."""
         code = super().error(line_number, offset, text, check)
         if code and (self.counters[code] == 1 or self._repeat):
@@ -2459,7 +2472,7 @@ class StandardReport(BaseReport):
                 (line_number, offset, code, text[5:], check.__doc__))
         return code
 
-    def get_file_results(self):
+    def get_file_results(self) -> int:
         """Print results and return the overall count for this file."""
         self._deferred_print.sort()
         for line_number, offset, code, text, doc in self._deferred_print:
@@ -2491,13 +2504,16 @@ class StandardReport(BaseReport):
 class DiffReport(StandardReport):
     """Collect and print the results for the changed lines only."""
 
-    def __init__(self, options):
+    def __init__(self, options: Values) -> None:
         super().__init__(options)
         self._selected = options.selected_lines
 
-    def error(self, line_number, offset, text, check):
+    def error(
+        self, line_number: int, offset: int, text: str,
+        check: object,
+    ) -> str | None:
         if line_number not in self._selected[self.filename]:
-            return
+            return None
         return super().error(line_number, offset, text, check)
 
 
