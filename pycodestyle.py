@@ -67,6 +67,7 @@ from fnmatch import fnmatch
 from functools import lru_cache
 from itertools import pairwise
 from optparse import OptionParser
+from os import PathLike
 from tokenize import TokenInfo
 from typing import Any
 from typing import Protocol
@@ -1907,7 +1908,9 @@ def maximum_doc_length(
 ########################################################################
 
 
-def readlines(filename):
+def readlines(
+    filename: int | str | bytes | PathLike[str] | PathLike[bytes],
+) -> list[str]:
     """Read the source code."""
     try:
         with tokenize.open(filename) as f:
@@ -1918,7 +1921,7 @@ def readlines(filename):
             return f.readlines()
 
 
-def stdin_get_value():
+def stdin_get_value() -> str:
     """Read the value from stdin."""
     return io.TextIOWrapper(sys.stdin.buffer, errors='ignore').read()
 
@@ -1945,7 +1948,7 @@ def expand_indent(line: str) -> int:
     return result
 
 
-def mute_string(text):
+def mute_string(text: str) -> str:
     """Replace contents with 'xxx' to prevent syntax matching."""
     # String modifiers (e.g. u or r)
     start = text.index(text[-1]) + 1
@@ -1957,11 +1960,13 @@ def mute_string(text):
     return text[:start] + 'x' * (end - start) + text[end:]
 
 
-def parse_udiff(diff, patterns=None, parent='.'):
+def parse_udiff(
+    diff: str, patterns: Sequence[str] | None = None, parent: str = '.'
+) -> dict[str, set[int]]:
     """Return a dictionary of matching lines."""
     # For each file of the diff, the entry key is the filename,
     # and the value is a set of row numbers to consider.
-    rv = {}
+    rv: dict[str, set[int]] = {}
     path = nrows = None
     for line in diff.splitlines():
         if nrows:
@@ -1969,9 +1974,10 @@ def parse_udiff(diff, patterns=None, parent='.'):
                 nrows -= 1
             continue
         if line[:3] == '@@ ':
-            hunk_match = HUNK_REGEX.match(line)
+            hunk_match: re.Match[str]
+            hunk_match = HUNK_REGEX.match(line)  # type: ignore[assignment]
             (row, nrows) = (int(g or '1') for g in hunk_match.groups())
-            rv[path].update(range(row, row + nrows))
+            rv[path].update(range(row, row + nrows))  # type: ignore[index]
         elif line[:3] == '+++':
             path = line[4:].split('\t', 1)[0]
             # Git diff will use (i)ndex, (w)ork tree, (c)ommit and
@@ -1986,7 +1992,9 @@ def parse_udiff(diff, patterns=None, parent='.'):
     }
 
 
-def normalize_paths(value, parent=os.curdir):
+def normalize_paths(
+    value: list[str] | str | None, parent: str = os.curdir
+) -> list[str]:
     """Parse a comma-separated list of paths.
 
     Return a list of absolute paths.
@@ -2004,7 +2012,9 @@ def normalize_paths(value, parent=os.curdir):
     return paths
 
 
-def filename_match(filename, patterns, default=True):
+def filename_match(
+    filename: str, patterns: Sequence[str] | None, default: bool = True
+) -> bool:
     """Check if patterns contains a pattern that matches filename.
 
     If patterns is unspecified, this always returns True.
@@ -2014,7 +2024,7 @@ def filename_match(filename, patterns, default=True):
     return any(fnmatch(filename, pattern) for pattern in patterns)
 
 
-def update_counts(s, counts):
+def update_counts(s: str, counts: dict[str, int]) -> None:
     r"""Adds one to the counts of each appearance of characters in s,
         for characters in counts"""
     for char in s:
@@ -2022,7 +2032,7 @@ def update_counts(s, counts):
             counts[char] += 1
 
 
-def _is_eol_token(token):
+def _is_eol_token(token: TokenInfo) -> bool:
     return token[0] in NEWLINE or token[4][token[3][1]:].lstrip() == '\\\n'
 
 
