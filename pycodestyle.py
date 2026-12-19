@@ -515,7 +515,7 @@ def blank_lines(
 
 
 @register_check
-def extraneous_whitespace(logical_line):
+def extraneous_whitespace(logical_line: str) -> LogicalCheckResult:
     r"""Avoid extraneous whitespace.
 
     Avoid extraneous whitespace in these situations:
@@ -554,7 +554,7 @@ def extraneous_whitespace(logical_line):
 
 
 @register_check
-def whitespace_around_keywords(logical_line):
+def whitespace_around_keywords(logical_line: str) -> LogicalCheckResult:
     r"""Avoid extraneous whitespace around keywords.
 
     Okay: True and False
@@ -578,7 +578,9 @@ def whitespace_around_keywords(logical_line):
 
 
 @register_check
-def missing_whitespace_after_keyword(logical_line, tokens):
+def missing_whitespace_after_keyword(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Keywords should be followed by whitespace.
 
     Okay: from foo import (bar, baz)
@@ -867,7 +869,9 @@ def continued_indentation(
 
 
 @register_check
-def whitespace_before_parameters(logical_line, tokens):
+def whitespace_before_parameters(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Avoid extraneous whitespace.
 
     Avoid extraneous whitespace in the following situations:
@@ -882,6 +886,7 @@ def whitespace_before_parameters(logical_line, tokens):
     E211: dict ['key'] = list[index]
     E211: dict['key'] = list [index]
     """
+    __: object
     prev_type, prev_text, __, prev_end, __ = tokens[0]
     for index in range(1, len(tokens)):
         token_type, text, start, end, __ = tokens[index]
@@ -907,7 +912,7 @@ def whitespace_before_parameters(logical_line, tokens):
 
 
 @register_check
-def whitespace_around_operator(logical_line):
+def whitespace_around_operator(logical_line: str) -> LogicalCheckResult:
     r"""Avoid extraneous whitespace around an operator.
 
     Okay: a = 12 + 3
@@ -931,7 +936,9 @@ def whitespace_around_operator(logical_line):
 
 
 @register_check
-def missing_whitespace(logical_line, tokens):
+def missing_whitespace(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Surround operators with the correct amount of whitespace.
 
     - Always surround these binary operators with a single space on
@@ -972,7 +979,7 @@ def missing_whitespace(logical_line, tokens):
     E231: foo(bar,baz)
     E231: [{'a':'b'}]
     """
-    need_space = False
+    need_space: bool | tuple[tuple[int, int], bool] | None = False
     prev_type = tokenize.OP
     prev_text = prev_end = None
     operator_types = (tokenize.OP, tokenize.NAME)
@@ -1076,10 +1083,15 @@ def missing_whitespace(logical_line, tokens):
                 # Check if the operator is used as a binary operator
                 # Allow unary operators: -123, -x, +1.
                 # Allow argument unpacking: foo(*args, **kwargs).
-                if prev_type == tokenize.OP and prev_text in '}])' or (
+                if (
+                    prev_type == tokenize.OP and
+                    prev_text in '}])'  # type: ignore[operator]
+                ) or (
                     prev_type != tokenize.OP and
                     prev_text not in KEYWORDS and
-                    not keyword.issoftkeyword(prev_text)
+                    not keyword.issoftkeyword(
+                        prev_text,  # type: ignore[arg-type]
+                    )
                 ):
                     need_space = None
             elif text in WS_OPTIONAL_OPERATORS:
@@ -1099,7 +1111,7 @@ def missing_whitespace(logical_line, tokens):
 
 
 @register_check
-def whitespace_around_comma(logical_line):
+def whitespace_around_comma(logical_line: str) -> LogicalCheckResult:
     r"""Avoid extraneous whitespace after a comma or a colon.
 
     Note: these checks are disabled by default
@@ -1118,7 +1130,9 @@ def whitespace_around_comma(logical_line):
 
 
 @register_check
-def whitespace_around_named_parameter_equals(logical_line, tokens):
+def whitespace_around_named_parameter_equals(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""Don't use spaces around the '=' sign in function arguments.
 
     Don't use spaces around the '=' sign when used to indicate a
@@ -1155,7 +1169,7 @@ def whitespace_around_named_parameter_equals(logical_line, tokens):
         if no_space:
             no_space = False
             if start != prev_end:
-                yield (prev_end, message)
+                yield (prev_end, message)  # type: ignore[misc]
         if require_space:
             require_space = False
             if start == prev_end:
@@ -1185,7 +1199,7 @@ def whitespace_around_named_parameter_equals(logical_line, tokens):
                 else:
                     no_space = True
                     if start != prev_end:
-                        yield (prev_end, message)
+                        yield (prev_end, message)  # type: ignore[misc]
             if not paren_stack:
                 annotated_func_arg = False
 
@@ -1193,7 +1207,9 @@ def whitespace_around_named_parameter_equals(logical_line, tokens):
 
 
 @register_check
-def whitespace_before_comment(logical_line, tokens):
+def whitespace_before_comment(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     """Separate inline comments by at least two spaces.
 
     An inline comment is a comment on the same line as a statement.
