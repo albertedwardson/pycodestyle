@@ -25,3 +25,11 @@ repos:
     rev: 7.5.0
     hooks:
     -   id: flake8
+-   repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.5.0
+    hooks:
+    -   id: mypy
+        files: ^(pycodestyle\.py|mypy\.ini)$
+        types_or: [file]
+        pass_filenames: false
+        args: [pycodestyle.py]

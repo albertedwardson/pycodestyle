@@ -19,5 +19,5 @@ jobs:
   main-other:
     uses: asottile/workflows/.github/workflows/tox.yml@v1.11.1
     with:
-      env: '["flake8"]'
+      env: '["flake8", "mypy"]'
       os: ubuntu-latest

@@ -60,6 +60,10 @@ To run the tests, the core developer team and GitHub Actions use `tox`_::
     $ pip install -r dev-requirements.txt
     $ tox
 
+Run the type checks separately with::
+
+    $ tox -e mypy
+
 All the tests should pass for all available interpreters, with the summary of::
 
     congratulations :)
