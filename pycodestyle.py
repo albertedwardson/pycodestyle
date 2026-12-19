@@ -1797,7 +1797,9 @@ _PYTHON_3000_VALID_ESC = frozenset([
 
 
 @register_check
-def python_3000_invalid_escape_sequence(logical_line, tokens, noqa):
+def python_3000_invalid_escape_sequence(
+    logical_line: str, tokens: Sequence[TokenInfo], noqa: NoqaValue
+) -> LogicalCheckResult:
     r"""Invalid escape sequences are deprecated in Python 3.6.
 
     Okay: regex = r'\.png$'
@@ -1848,7 +1850,12 @@ def python_3000_invalid_escape_sequence(logical_line, tokens, noqa):
 
 ########################################################################
 @register_check
-def maximum_doc_length(logical_line, max_doc_length, noqa, tokens):
+def maximum_doc_length(
+    logical_line: str,
+    max_doc_length: int | None,
+    noqa: NoqaValue,
+    tokens: Sequence[TokenInfo],
+) -> LogicalCheckResult:
     r"""Limit all doc lines to a maximum of 72 characters.
 
     For flowing long blocks of text (docstrings or comments), limiting
