@@ -67,6 +67,7 @@ from fnmatch import fnmatch
 from functools import lru_cache
 from itertools import pairwise
 from optparse import OptionParser
+from tokenize import TokenInfo
 from typing import Any
 from typing import Protocol
 from typing import TypeAlias
@@ -380,7 +381,12 @@ LogicalCheck: TypeAlias = (  # type: ignore[explicit-any]
 )
 
 
-def _is_one_liner(logical_line, indent_level, lines, line_number):
+def _is_one_liner(
+    logical_line: str,
+    indent_level: int,
+    lines: Sequence[str],
+    line_number: int,
+) -> bool:
     if not STARTSWITH_TOP_LEVEL_REGEX.match(logical_line):
         return False
 
@@ -416,10 +422,17 @@ def _is_one_liner(logical_line, indent_level, lines, line_number):
 
 
 @register_check
-def blank_lines(logical_line, blank_lines, indent_level, line_number,
-                blank_before, previous_logical,
-                previous_unindented_logical_line, previous_indent_level,
-                lines):
+def blank_lines(
+    logical_line: str,
+    blank_lines: int,
+    indent_level: int,
+    line_number: int,
+    blank_before: int,
+    previous_logical: str,
+    previous_unindented_logical_line: str,
+    previous_indent_level: int,
+    lines: Sequence[str],
+) -> LogicalCheckResult:
     r"""Separate top-level function and class definitions with two blank
     lines.
 
@@ -473,7 +486,7 @@ def blank_lines(logical_line, blank_lines, indent_level, line_number,
                     DOCSTRING_REGEX.match(previous_logical)
                     ):
                 ancestor_level = indent_level
-                nested = False
+                nested: bool | re.Match[str] | None = False
                 # Search backwards for a def ancestor or tree root
                 # (top level).
                 for line in lines[line_number - top_level_lines::-1]:
@@ -588,9 +601,14 @@ def missing_whitespace_after_keyword(logical_line, tokens):
 
 
 @register_check
-def indentation(logical_line, previous_logical, indent_char,
-                indent_level, previous_indent_level,
-                indent_size):
+def indentation(
+    logical_line: str,
+    previous_logical: str,
+    indent_char: str | None,
+    indent_level: int,
+    previous_indent_level: int,
+    indent_size: int,
+) -> LogicalCheckResult:
     r"""Use indent_size (PEP8 says 4) spaces per indentation level.
 
     For really old code that you don't want to mess up, you can continue
@@ -630,8 +648,16 @@ def indentation(logical_line, previous_logical, indent_char,
 
 
 @register_check
-def continued_indentation(logical_line, tokens, indent_level, hang_closing,
-                          indent_char, indent_size, noqa, verbose):
+def continued_indentation(
+    logical_line: str,
+    tokens: Sequence[TokenInfo],
+    indent_level: int,
+    hang_closing: bool,
+    indent_char: str | None,
+    indent_size: int,
+    noqa: NoqaValue,
+    verbose: int,
+) -> LogicalCheckResult:
     r"""Continuation lines indentation.
 
     Continuation lines should align wrapped elements either vertically
@@ -679,9 +705,9 @@ def continued_indentation(logical_line, tokens, indent_level, hang_closing,
     # for each depth, collect a list of opening rows
     open_rows = [[0]]
     # for each depth, memorize the hanging indentation
-    hangs = [None]
+    hangs: list[int | None] = [None]
     # visual indents
-    indent_chances = {}
+    indent_chances: dict[int, bool | str | type[str]] = {}
     last_indent = tokens[0][2]
     visual_indent = None
     last_token_multiline = False
@@ -1859,7 +1885,7 @@ def stdin_get_value():
 noqa = lru_cache(512)(re.compile(r'# no(?:qa|pep8)\b', re.I).search)
 
 
-def expand_indent(line):
+def expand_indent(line: str) -> int:
     r"""Return the amount of indentation.
 
     Tabs are expanded to the next multiple of 8.
