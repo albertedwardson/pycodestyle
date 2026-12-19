@@ -1458,7 +1458,7 @@ def explicit_line_join(
 _SYMBOLIC_OPS = frozenset("()[]{},:.;@=%~") | frozenset(("...",))
 
 
-def _is_binary_operator(token_type, text):
+def _is_binary_operator(token_type: int | None, text: str | None) -> bool:
     return (
         token_type == tokenize.OP or
         text in {'and', 'or'}
@@ -1472,7 +1472,9 @@ BinOpsBreaksContext: TypeAlias = Iterable[
 ]
 
 
-def _break_around_binary_operators(tokens):
+def _break_around_binary_operators(
+    tokens: Sequence[TokenInfo],
+) -> BinOpsBreaksContext:
     """Private function to reduce duplication.
 
     This factors out the shared details between
@@ -1499,7 +1501,9 @@ def _break_around_binary_operators(tokens):
 
 
 @register_check
-def break_before_binary_operator(logical_line, tokens):
+def break_before_binary_operator(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""
     Avoid breaks before binary operators.
 
@@ -1529,7 +1533,9 @@ def break_before_binary_operator(logical_line, tokens):
 
 
 @register_check
-def break_after_binary_operator(logical_line, tokens):
+def break_after_binary_operator(
+    logical_line: str, tokens: Sequence[TokenInfo]
+) -> LogicalCheckResult:
     r"""
     Avoid breaks after binary operators.
 
@@ -1559,7 +1565,8 @@ def break_after_binary_operator(logical_line, tokens):
                 line_break and
                 not unary_context and
                 not _is_binary_operator(token_type, text)):
-            yield prev_start, "W504 line break after binary operator"
+            yield (prev_start,  # type: ignore[misc]
+                   "W504 line break after binary operator")
         prev_start = start
 
 
